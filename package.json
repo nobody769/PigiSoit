@@ -1,0 +1,15 @@
+{
+  "name": "tallinna-soiduajad-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "data": "node tools/build-data.mjs gtfs tallinn-stops.txt web/data/tt.json",
+    "test": "node tools/test-planner.mjs web/data/tt.json"
+  },
+  "devDependencies": {
+    "preact": "10.26.5",
+    "htm": "3.1.1",
+    "maplibre-gl": "5.6.0",
+    "playwright": "1.53.0"
+  }
+}

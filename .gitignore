@@ -1,0 +1,7 @@
+node_modules/
+gtfs/
+gtfs.zip
+tallinn-stops.txt
+web/data/tt.json
+web/vendor/
+shots/

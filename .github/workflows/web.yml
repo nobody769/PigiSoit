@@ -1,0 +1,70 @@
+name: Web app
+on:
+  push:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 2 * * *' # every night: fresh timetable
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: web-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install libraries
+        run: npm install --no-audit --no-fund
+      - name: Copy libraries into the site
+        run: |
+          mkdir -p web/vendor
+          cp node_modules/preact/dist/preact.module.js web/vendor/preact.js
+          cp node_modules/preact/hooks/dist/hooks.module.js web/vendor/hooks.js
+          cp node_modules/htm/dist/htm.module.js web/vendor/htm.js
+          cp node_modules/maplibre-gl/dist/maplibre-gl.js web/vendor/maplibre-gl.js
+          cp node_modules/maplibre-gl/dist/maplibre-gl.css web/vendor/maplibre-gl.css
+          sed -i 's#from"preact"#from"./preact.js"#g; s#from "preact"#from "./preact.js"#g' web/vendor/hooks.js
+      - name: Download timetable
+        run: |
+          curl -sSf -m 180 -o gtfs.zip https://transport.tallinn.ee/data/gtfs.zip
+          curl -sSf -m 60 -o tallinn-stops.txt https://transport.tallinn.ee/data/stops.txt
+          unzip -q -o gtfs.zip -d gtfs
+      - name: Build timetable file
+        run: npm run data
+      - name: Test route planner on real data
+        run: npm test
+      - name: Stamp version
+        run: |
+          V=$(date -u +%Y%m%d%H%M)
+          sed -i "s/__VERSION__/$V/g" web/sw.js web/index.html || true
+      - name: Screenshots
+        if: hashFiles('tools/smoke.mjs') != ''
+        run: |
+          npx playwright install --with-deps chromium > /dev/null
+          node tools/smoke.mjs
+      - name: Publish screenshots to a branch (development only)
+        if: always() && hashFiles('shots/*') != '' && github.ref != 'refs/heads/main'
+        run: |
+          cd shots
+          git init -q && git checkout -q -b web-shots
+          git add -A && git -c user.name=ci -c user.email=ci@example.com commit -q -m "screenshots ${{ github.sha }}"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" web-shots
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: web
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
